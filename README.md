@@ -134,7 +134,7 @@ If you authored any of these and want to be credited by name (or removed), open 
 
 ## License
 
-[MIT](LICENSE). Put your own name/handle in the `Copyright` line of `LICENSE`.
+Licensed under the [MIT License](LICENSE).
 
 ---
 ---
@@ -275,4 +275,4 @@ Lenovo ThinkPad. Скрипт находит в дампе запись паро
 
 ## Лицензия
 
-[MIT](LICENSE). Впишите своё имя/handle в строку `Copyright` файла `LICENSE`.
+Распространяется по лицензии [MIT](LICENSE).
