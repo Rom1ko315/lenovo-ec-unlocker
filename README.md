@@ -10,6 +10,8 @@ turning the dump into an "unlocked" one. Pure Python 3, no dependencies, drag-an
 > 📖 **Illustrated step-by-step hardware guide → [open the unlock instructions »](https://rom1ko315.github.io/lenovo-ec-unlocker/docs/instructions.en.html)**
 >
 > ⬇️ **Download (zip, no install) → [latest release »](https://github.com/Rom1ko315/lenovo-ec-unlocker/releases/latest)**
+>
+> 🚧 **Work in progress** — the tool is actively developed and will be updated as more Lenovo ThinkPad models are tested on real hardware. Watch / Star the repo to follow updates.
 
 ---
 
@@ -154,6 +156,8 @@ Lenovo ThinkPad. Скрипт находит в дампе запись паро
 > 📖 **Иллюстрированный пошаговый гайд по железу → [открыть инструкцию по снятию »](https://rom1ko315.github.io/lenovo-ec-unlocker/docs/instructions.ru.html)**
 >
 > ⬇️ **Скачать (zip, без установки) → [последний релиз »](https://github.com/Rom1ko315/lenovo-ec-unlocker/releases/latest)**
+>
+> 🚧 **В активной разработке** — инструмент дорабатывается и будет обновляться по мере тестирования новых моделей Lenovo ThinkPad на реальном железе. Следите за обновлениями (Watch / Star).
 
 ---
 
