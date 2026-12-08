@@ -7,6 +7,10 @@ Remove the **supervisor password (SVP)** from an embedded-controller (EC) dump o
 Lenovo ThinkPad laptops. The tool finds the password record in the dump and erases it,
 turning the dump into an "unlocked" one. Pure Python 3, no dependencies, drag-and-drop.
 
+> 📖 **Illustrated step-by-step hardware guide → [open the unlock instructions »](https://rom1ko315.github.io/lenovo-ec-unlocker/docs/instructions.en.html)**
+>
+> ⬇️ **Download (zip, no install) → [latest release »](https://github.com/Rom1ko315/lenovo-ec-unlocker/releases/latest)**
+
 ---
 
 ## ⚠️ Disclaimer — read this
@@ -146,6 +150,10 @@ Licensed under the [MIT License](LICENSE).
 Снятие **пароля супервизора (SVP)** из дампа embedded-контроллера (EC) ноутбуков
 Lenovo ThinkPad. Скрипт находит в дампе запись пароля и стирает её, приводя дамп к
 «разлоченному» виду. Чистый Python 3, без зависимостей, drag-and-drop.
+
+> 📖 **Иллюстрированный пошаговый гайд по железу → [открыть инструкцию по снятию »](https://rom1ko315.github.io/lenovo-ec-unlocker/docs/instructions.ru.html)**
+>
+> ⬇️ **Скачать (zip, без установки) → [последний релиз »](https://github.com/Rom1ko315/lenovo-ec-unlocker/releases/latest)**
 
 ---
 
