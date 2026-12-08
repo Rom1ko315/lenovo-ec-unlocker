@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ThinkPad — снятие supervisor-пароля из EC (инструкция по железу)</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --panel2:#1e222b; --ink:#e7ebf2; --mut:#9aa4b2;
+    --line:#2a2f3a; --acc:#4f9dff; --ok:#39d98a; --warn:#ffb020; --dang:#ff5c5c;
+    --chip:#232834;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:16px/1.6 -apple-system,Segoe UI,Roboto,Arial,sans-serif;}
+  .wrap{max-width:980px;margin:0 auto;padding:28px 20px 80px}
+  h1{font-size:30px;line-height:1.2;margin:.2em 0}
+  h2{font-size:23px;margin:1.8em 0 .5em;padding-top:.3em;border-top:1px solid var(--line)}
+  h3{font-size:18px;margin:1.4em 0 .4em;color:#cfe0ff}
+  a{color:var(--acc)}
+  code{background:#0b0d11;border:1px solid var(--line);border-radius:5px;padding:1px 6px;
+    font:14px/1.4 ui-monospace,Consolas,monospace;color:#d6e4ff}
+  .sub{color:var(--mut);font-size:15px}
+  .hero{background:linear-gradient(135deg,#1a2030,#12151c);border:1px solid var(--line);
+    border-radius:16px;padding:22px 24px;margin:10px 0 6px}
+  .pill{display:inline-block;background:var(--chip);border:1px solid var(--line);
+    border-radius:999px;padding:3px 11px;font-size:13px;color:var(--mut);margin:2px 4px 2px 0}
+  .box{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:14px 0;background:var(--panel)}
+  .danger{border-color:#5a2230;background:#1f1416}
+  .warn{border-color:#5a4620;background:#1f1a12}
+  .ok{border-color:#1f5a3f;background:#101c17}
+  .info{border-color:#234a6b;background:#101722}
+  .box .t{font-weight:700;margin-bottom:4px;display:flex;gap:8px;align-items:center}
+  .danger .t{color:var(--dang)} .warn .t{color:var(--warn)}
+  .ok .t{color:var(--ok)} .info .t{color:#7fb6ff}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:720px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:16px}
+  table{border-collapse:collapse;width:100%;margin:10px 0;font-size:14.5px}
+  th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:#11151c;color:#cfe0ff}
+  tr:nth-child(even) td{background:#141821}
+  .steps{counter-reset:s;list-style:none;padding:0;margin:0}
+  .steps>li{counter-increment:s;position:relative;padding:12px 12px 12px 54px;margin:10px 0;
+    background:var(--panel2);border:1px solid var(--line);border-radius:12px}
+  .steps>li::before{content:counter(s);position:absolute;left:12px;top:12px;width:30px;height:30px;
+    background:var(--acc);color:#001227;border-radius:50%;font-weight:800;display:flex;
+    align-items:center;justify-content:center}
+  .tag{font-size:12px;font-weight:700;border-radius:6px;padding:1px 7px;margin-left:6px;vertical-align:middle}
+  .tag.v{background:#103226;color:var(--ok);border:1px solid #1f5a3f}
+  .tag.f{background:#2a2410;color:var(--warn);border:1px solid #5a4620}
+  .tag.x{background:#2a1416;color:var(--dang);border:1px solid #5a2230}
+  .flow{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch;margin:12px 0}
+  .flow .n{flex:1 1 150px;min-width:140px;background:var(--panel2);border:1px solid var(--line);
+    border-radius:12px;padding:12px;text-align:center}
+  .flow .n b{display:block;font-size:15px;margin-bottom:3px}
+  .flow .n small{color:var(--mut)}
+  .arrow{align-self:center;color:var(--mut);font-size:22px}
+  nav.toc{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:16px 0}
+  nav.toc a{display:inline-block;margin:3px 14px 3px 0;font-size:14.5px}
+  .kbd{background:#0b0d11;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;
+    padding:1px 7px;font:13px ui-monospace,monospace}
+  .mut{color:var(--mut)} .small{font-size:14px}
+  .legend span{margin-right:14px;font-size:13.5px}
+  footer{margin-top:40px;color:var(--mut);font-size:13.5px;border-top:1px solid var(--line);padding-top:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<p style="text-align:right;font-size:14px;margin:0 0 6px"><b>🇷🇺 Русский</b> · <a href="instructions.en.html">🇬🇧 English</a></p>
+
+<div class="hero">
+  <div class="sub">Сервисная инструкция · только для своего / авторизованного железа</div>
+  <h1>Снятие supervisor-пароля ThinkPad из EC</h1>
+  <p class="sub">Пароль супервизора ThinkPad хранится в <b>EC</b> (embedded controller), а не в BIOS-регионе SPI.
+  Здесь — как убрать его на реальной плате: безопасный путь через патч дампа нашим скриптом и «жёсткие»
+  хардварные методы (LPC-short, JTAG erase), с пинаутами и восстановлением данных.</p>
+  <div>
+    <span class="pill">Nuvoton NPCE68A/B</span>
+    <span class="pill">NPCE288/388</span>
+    <span class="pill">Microchip MEC1663</span>
+    <span class="pill">JTAG / LPC</span>
+    <span class="pill">RT809H · SVOD4</span>
+  </div>
+  <p class="legend small" style="margin-top:10px">
+    <span><span class="tag v">проверено</span>— подтверждено нами на железе</span>
+    <span><span class="tag f">форум</span>— по форуму/автору, нами не проверено</span>
+    <span><span class="tag x">риск</span>— необратимо / можно убить плату</span>
+  </p>
+</div>
+
+<div class="box danger">
+  <div class="t">⛔ Прочитай до того, как возьмёшь паяльник</div>
+  <ul style="margin:.3em 0">
+    <li>Делай это <b>только на своём железе или с письменного разрешения владельца</b>. Это сервисная операция, а не обход чужой защиты.</li>
+    <li><b>Полный бэкап до любой записи.</b> Снятый оригинальный дамп EC (и, для MEC, EEPROM) сохрани в отдельную папку — это единственный путь назад.</li>
+    <li>Метод «жёсткий»: есть реальный риск <b>окирпичить</b> плату (в форуме много таких случаев). Если не уверен — используй <b>Метод A (патч дампа)</b>, он не трогает лишнего.</li>
+    <li>Полный <b>erase</b> MEC стирает <b>serial / MAC / UUID</b> — их придётся восстанавливать (раздел 7). Патч дампа этого не делает.</li>
+    <li>Никаких диалогов «сохранить F10» в BIOS по ходу — см. метод B.</li>
+  </ul>
+</div>
+
+<nav class="toc">
+  <b>Содержание</b><br>
+  <a href="#id">1. Определи свой EC</a>
+  <a href="#A">2. Метод A — патч дампа (рекомендую)</a>
+  <a href="#B">3. Метод B — LPC-short (Nuvoton)</a>
+  <a href="#C">4. Метод C — JTAG erase (MEC1663)</a>
+  <a href="#pins">5. Пинауты JTAG</a>
+  <a href="#offsets">6. Где лежит пароль</a>
+  <a href="#dmi">7. Восстановление serial/UUID</a>
+  <a href="#trouble">8. Если не вышло</a>
+  <a href="#src">9. Источники</a>
+</nav>
+
+<h2 id="id">1. Определи свой EC и выбери метод</h2>
+<p>Сначала пойми, какой чип EC на плате (по маркировке чипа или по модели/плате NM-xxxx).
+От этого зависит и где лежит пароль, и каким методом его снимать.</p>
+
+<table>
+  <tr><th>Чип EC</th><th>Примеры моделей / плат</th><th>Где пароль</th><th>Снятие</th><th>Метод</th></tr>
+  <tr>
+    <td><b>Nuvoton NPCE68A</b><br>256 КБ, ядро CR16</td>
+    <td>L14/L15 Gen1 (NM-C631), L14 (NM-C741), L13 Gen2 (LAR-2)</td>
+    <td>в основном флеше EC: записи <code>…C422/…D422</code></td>
+    <td>обнулить маркер+хэш → <b>00</b></td>
+    <td>A <span class="tag v">проверено</span> / B</td>
+  </tr>
+  <tr>
+    <td><b>Nuvoton NPCE68B</b><br>384 КБ, ядро CR16</td>
+    <td>L14/L15 Gen2 (NM-D271), L14 G2 AMD (NM-D391)</td>
+    <td>флеш EC: <code>0x5C422/0x5D422</code></td>
+    <td>обнулить маркер+хэш → <b>00</b></td>
+    <td>A <span class="tag v">проверено</span> / B</td>
+  </tr>
+  <tr>
+    <td><b>Nuvoton NPCE288/388</b></td>
+    <td>X13 Yoga G1, X390 Yoga, L13 Yoga, L380/L390</td>
+    <td>флеш: блоки <code>0x36000…0x366CF</code></td>
+    <td>залить блоки → <b>00</b></td>
+    <td>A <span class="tag f">форум</span> / B</td>
+  </tr>
+  <tr>
+    <td><b>Microchip MEC1663</b><br>ядро ARC</td>
+    <td>T490/T590/P53s (NM-B901), T480s/T490 (NM-B891), T14s (NM-C891), T14/T15 G1 (NM-C931)</td>
+    <td>во внутреннем <b>EEPROM ~2 КБ</b>: <code>0x300–0x34F</code></td>
+    <td>патч: залить <b>FF</b> · или hw-erase</td>
+    <td>A <span class="tag f">форум</span> / C</td>
+  </tr>
+  <tr>
+    <td><b>MEC1503 / MEC1723</b> (eSPI)</td>
+    <td>T14s G2, X1 Yoga 6, X1 Carbon 10</td>
+    <td>—</td>
+    <td colspan="2">LPC-short <b>не работает</b> (шина eSPI). Только пересадка чипа/спец-методы — вне этой инструкции.</td>
+  </tr>
+  <tr>
+    <td><b>Nuvoton NPCX99x</b> (Cortex-M4, SWD)</td>
+    <td>NM-C262/C651/D355 и мн. др. (новьё)</td>
+    <td colspan="3" class="mut">Офсеты/метод у нас не подтверждены. Доступ по SWD (JEN+SWCLK+SWIO). Нужен реальный дамп-пара.</td>
+  </tr>
+</table>
+
+<div class="box info">
+  <div class="t">💡 Главная развилка</div>
+  <p style="margin:.2em 0"><b>Метод A (патч дампа)</b> — снимаешь дамп программатором, правишь файл на ПК нашим скриптом, пишешь обратно.
+  Для Nuvoton <b>проверено на железе</b>, serial/UUID не трогаются. <b>Начинай с него.</b><br>
+  <b>Методы B/C</b> — «живое» вмешательство в железо (замыкание шины / полный erase). Нужны, если программатором дамп снять/записать не удаётся или метод A для твоего чипа ещё не подтверждён.</p>
+</div>
+
+<h2 id="A">2. Метод A — снять дамп, пропатчить, залить назад <span class="tag v">рекомендую</span></h2>
+<p>Самый безопасный путь. Ты не стираешь чип целиком — только зануляешь запись пароля в файле.
+serial/MAC/UUID остаются на месте.</p>
+
+<div class="flow">
+  <div class="n"><b>1 · Read</b><small>снять дамп EC программатором (JTAG/SPI)</small></div>
+  <div class="arrow">→</div>
+  <div class="n"><b>2 · Backup</b><small>копию оригинала в отдельную папку</small></div>
+  <div class="arrow">→</div>
+  <div class="n"><b>3 · Patch</b><small>перетащить дамп на скрипт</small></div>
+  <div class="arrow">→</div>
+  <div class="n"><b>4 · Write</b><small>залить <code>*_Unlocked.bin</code> назад</small></div>
+  <div class="arrow">→</div>
+  <div class="n"><b>5 · Boot</b><small>пароль снят</small></div>
+</div>
+
+<ol class="steps">
+  <li><b>Подай питание на плату</b> перед чтением EC (без питания многие MEC/Nuvoton читаются «пустыми»). Подключи программатор к EC по JTAG/SPI (пинаут — раздел 5).</li>
+  <li><b>Read</b> — считай полный дамп EC. Для Nuvoton это 256/384 КБ; для MEC — отдельно флеш и <b>EEPROM ~2 КБ</b> (пароль в EEPROM!).</li>
+  <li><b>Сохрани оригинал</b> в отдельную папку с понятным именем (модель, плата, ревизия, дата). Это точка отката.</li>
+  <li><b>Пропатчи:</b> перетащи дамп на <code>lenovo_ec_unlock.bat</code> (или на <code>lenovo_ec_unlock.py</code>). Рядом появится <code>&lt;имя&gt;_Unlocked.bin</code>.
+    <div class="box ok small" style="margin:10px 0 2px">
+      <div class="t">Что делает скрипт</div>
+      Ищет запись пароля <b>по форме</b> (маркер + дважды повторённый 32-байтный хэш), не по жёстким адресам, и зануляет её.
+      Для Nuvoton NPCE68 — <span class="tag v">проверено</span> (L14 Gen1 256 КБ и L14 Gen2 Intel 384 КБ сняты и прошиты). MEC-ветка (EEPROM → FF) — <span class="tag f">экспериментально</span>.
+      Если пароля нет — файл не создаётся («запись не найдена»).
+    </div>
+  </li>
+  <li><b>Сверь</b> отчёт скрипта: сколько записей найдено и сколько байт занулено. Для NPCE68 обычно 3–4 записи (полные + частичные).</li>
+  <li><b>Write</b> — залей <code>*_Unlocked.bin</code> обратно в EC тем же программатором. Отключи питание, собери, включи.</li>
+  <li>На первом старте возможно <b>«Security CRC Bad»</b> — лечится сбросом настроек BIOS к значениям по умолчанию (это штатно).</li>
+</ol>
+
+<div class="box warn small">
+  <div class="t">Почему A безопаснее erase</div>
+  Полный erase чипа (метод C) стирает и область пароля, и serial/UUID/MAC — потом долгое восстановление (раздел 7).
+  Патч дампа меняет только байты пароля, всё остальное остаётся как было.
+</div>
+
+<h2 id="B">3. Метод B — «живое» замыкание LPC (Nuvoton) <span class="tag f">форум</span> <span class="tag x">риск</span></h2>
+<p class="sub">Источник: тема по методу на badcaps «Lenovo Thinkpad Ec Pwd Bypass». Применимо к Nuvoton (NPCE68B, NPCE288/388) и ITE; работает, пока шина — <b>LPC</b>, а не eSPI.</p>
+
+<p>Идея: на старте кратко «глушим» шину LPC (замыкаем линии данных <code>LAD0..3</code> на GND), EC не может прочитать свою защищённую информацию и продолжает загрузку без проверки пароля. Затем пароль просто снимается вводом.</p>
+
+<ol class="steps">
+  <li>Найди на плате линии <b>LAD0, LAD1, LAD2, LAD3</b> (данные LPC) — по схеме/бордвью. Есть выделенные тест-пятаки у дорожек (но резисторы на пути могут отсутствовать — проверь).</li>
+  <li>Включи ноут. В нужный момент <b>кратко замкни <code>LAD0:3</code> на GND</b> (как старый приём с SDA/SCL). <b>Тайминг критичен</b> — иногда нужно несколько попыток. Смотри видео автора, чтобы поймать момент.</li>
+  <li>Когда BIOS пустил внутрь — зайди в пункт пароля и <b>очисти его: Enter дважды</b> (пустой старый → пустой новый).</li>
+  <li class="box danger" style="list-style:none">
+    <b>НЕ сохраняй через <span class="kbd">F10</span>.</b> Просто очисти пароль вводом. Если по ходу повредились serial/uuid, сохранение по F10 запишет мусор. (Прямая рекомендация автора.)
+  </li>
+  <li>Готово. «ITE и Nuvoton — легко; MEC16 — капризно, часто с нескольких попыток» (слова автора).</li>
+</ol>
+
+<div class="box warn small">
+  <div class="t">Границы метода B</div>
+  Не работает на <b>eSPI</b> (MEC1503, MEC1723, часть новых NPCX997 — T16 G1, L15 G3). Там LPC уже не используется.
+</div>
+
+<h2 id="C">4. Метод C — JTAG: read → erase → write back (MEC1663) <span class="tag f">форум, смешанные результаты</span> <span class="tag x">риск</span></h2>
+<p class="sub">Источник: тема по MEC1663 JTAG на badcaps; успех подтверждён пользователем на T490s/T14s после поправки профиля. Тот же пинаут/метод для T490S / X390.</p>
+
+<p>У MEC пароль лежит в «защищённой» области. Полный erase сбрасывает её в дефолт (пусто) — пароль исчезает. Но вместе с ним стираются serial/UUID (раздел 7).</p>
+
+<ol class="steps">
+  <li><b>Найди и перемести резистор R/W (10 кОм).</b> На многих платах чтение/запись EC по JTAG включается перемещением одного резистора. Его позиция <b>зависит от платы</b> — ищи по схеме. Запомни исходное место.</li>
+  <li><b>Подай питание на плату</b> (иначе чтение будет пустым — частая ошибка в теме).</li>
+  <li>Подключи <b>RT809H</b> (или SVOD3/SVOD4) по JTAG (пинаут — раздел 5).
+    <div class="box info small" style="margin:10px 0 2px">
+      <div class="t">Важная поправка по профилю</div>
+      На RT809H выбирай профиль <b><code>MEC1633_256kB</code></b>, а <u>не</u> <code>MEC-1633#ISP</code> (в исходной инструкции была ошибка; именно смена профиля дала рабочий результат). EC у T14s — 256 КБ.
+      <br><b>Сверь:</b> имя профиля (<code>1633</code>) и размер (<code>256kB</code>) не совпадают с чипом (MEC<b>1663</b>) и с «EEPROM 2 КБ / флеш 288 КБ» из форумных данных — это форумная эмпирика, профиль чужого чипа. Перед записью сделай бэкап и сверь ID чипа; при сомнении не пиши.
+    </div>
+  </li>
+  <li><b>Read</b> — считай дамп. Сохрани его (это и бэкап, и то, что вернём назад).</li>
+  <li><b>Erase</b> — сотри чип.</li>
+  <li><b>Сними питание</b> (зарядку, BIOS-батарею, основную батарею) и дай плате «отлежаться» <b>2–5 минут</b>.</li>
+  <li><b>Write</b> — залей обратно <b>тот же</b> дамп, что считал. Пароль теперь снят.
+    <div class="box info small" style="margin:10px 0 2px">
+      <div class="t">Почему запись того же дампа НЕ возвращает пароль</div>
+      Пароль у MEC лежит в <b>защищённой (secure) области</b>, которой <u>нет</u> в
+      обычном считанном дампе. Шаг <b>Erase</b> сбрасывает эту секретную область в
+      дефолт (пусто), а <b>Write</b> восстанавливает лишь основную прошивку из твоего
+      файла — пароль в него не попадал, поэтому и не возвращается. <b>Важно:</b> если
+      же ты снимаешь дамп, где пароль ВИДЕН в самом файле (метод A, Nuvoton/ITE), то
+      там наоборот — надо пропатчить файл, иначе обратная запись вернёт пароль.
+    </div>
+  </li>
+  <li><b>Верни резистор R/W</b> на исходное место (для нормальной работы).</li>
+  <li>Восстанови serial/UUID (раздел 7), иначе на старте писк и «Product Name is invalid».</li>
+</ol>
+
+<div class="box danger small">
+  <div class="t">Честно про результаты</div>
+  В теме много сообщений «после возврата резистора плата не стартует» и «пароль остался». Успех есть (подтверждён), но метод капризный. Поэтому: <b>обязательный бэкап</b>, и по возможности сначала пробуй <b>Метод A</b> (патч EEPROM-дампа без полного erase).
+</div>
+
+<h2 id="pins">5. Пинауты JTAG / подключение</h2>
+<p class="sub">Из открытого сервисного профиля (SUCCESSOR). Номера — контакты разъёма клавиатуры (<code>KB_pins</code>). Сверяй с бордвью своей ревизии — на части плат нужен страп-резистор.</p>
+
+<h3>Nuvoton NPCE68 (CR16) — JTAG</h3>
+<table>
+  <tr><th>Плата</th><th>Модель / чип</th><th>KB</th><th>JEN(K)</th><th>TCK</th><th>TMS</th><th>TDI</th><th>TDO</th></tr>
+  <tr><td><b>Стандарт</b></td><td>NPCE68 по умолчанию</td><td>30 · 1MM</td><td>7</td><td>19</td><td>20</td><td>21</td><td>10</td></tr>
+  <tr><td><b>NM-D271</b></td><td>L14/L15 G2 · NPCE68BPA0DX (384К)</td><td>40 · 05MM</td><td>7</td><td>13</td><td>11</td><td>14</td><td>17</td></tr>
+  <tr><td><b>NM-D391</b></td><td>L14 G2 AMD · NPCE68BPA0DX (384К)</td><td>40 · 05MM</td><td>7</td><td>13</td><td>11</td><td>14</td><td>17</td></tr>
+  <tr><td><b>NM-C741</b></td><td>L14 G1 · NPCE68APA0DX (256К)</td><td>40 · 05MM</td><td>7</td><td>13</td><td>11</td><td>14</td><td>17</td></tr>
+  <tr><td><b>NM-C631</b></td><td>L14/L15 G1 · NPCE68APA0DX (256К)</td><td>40 · 05MM</td><td>7</td><td>13</td><td>11</td><td>14</td><td>17</td></tr>
+  <tr><td><b>LAR-2</b></td><td>L13 G2 · NPCE68BPA1DX (384К)</td><td>36 · 05MM</td><td>7</td><td>13</td><td>11</td><td>14</td><td>17</td></tr>
+</table>
+<p class="small mut">Направление/шаг: LEFT DOWN, шаг 0.5 мм (если не указано иное). «JEN=log.0» включает JTAG.</p>
+
+<h3>Microchip MEC1663 — JTAG</h3>
+<table>
+  <tr><th>Плата</th><th>Модель</th><th>KB</th><th>TMS</th><th>TDI</th><th>TDO</th><th>TCK</th></tr>
+  <tr><td><b>NM-B901</b></td><td>T490/T590/P53s/P43s</td><td>40 · 05MM</td><td>28</td><td>31</td><td>26</td><td>27</td></tr>
+  <tr><td><b>NM-B891</b></td><td>T480s/T490 (SCLK=1)</td><td>36 · 05MM</td><td>28</td><td>31</td><td>26</td><td>27</td></tr>
+  <tr><td><b>NM-C891</b></td><td>T14s Gen1</td><td>—</td><td>28</td><td>31</td><td>26</td><td>27</td></tr>
+  <tr><td><b>NM-C931</b></td><td>T14/T15 Gen1</td><td>40 · 05MM</td><td>28</td><td>31</td><td>26</td><td>27</td></tr>
+</table>
+<p class="small mut">Профиль на RT809H: <code>MEC1633_256kB</code>. Тот же пинаут/метод подходит для T490S/X390. R/W-резистор 10К перемещается, позиция зависит от платы.</p>
+
+<h3>Nuvoton NPCX99x (Cortex-M4) — SWD</h3>
+<p class="small">Другой интерфейс: <code>JEN + SWCLK + SWIO</code> (обычно KB_pins=40/36, JEN=7 SWCLK=13 SWIO=11). Метод снятия пароля у нас <b>не подтверждён</b> — нужен реальный дамп-пара.</p>
+
+<h2 id="offsets">6. Где лежит пароль (для ручной проверки)</h2>
+<p class="sub">Структура записи Nuvoton: <code>[маркер: 2 одинаковых байта ≠00/FF]</code> → (через 0x0E) → <code>[хэш 32 б]×2</code>. Маркер — код версии (встречались <code>89 89, 02 02, 74 74, B4 B4, 43 43</code>), не константа.</p>
+<table>
+  <tr><th>EC</th><th>DMI старт</th><th>Область пароля</th><th>Заполнять</th><th>Статус</th></tr>
+  <tr><td>NPCE68A (256К)</td><td>0x3C120 / 0x3D120</td><td>записи у 0x3C422 / 0x3D422 (+частичные)</td><td><b>00</b></td><td><span class="tag v">проверено</span></td></tr>
+  <tr><td>NPCE68B (384К)</td><td>0x5C120 / 0x5D120</td><td>0x5C422 / 0x5D422 (+частичные)</td><td><b>00</b></td><td><span class="tag v">проверено</span></td></tr>
+  <tr><td>NPCE288/388</td><td>0x30000</td><td>14 блоков 0x50: 0x36000…0x366CF</td><td><b>00</b></td><td><span class="tag f">форум</span></td></tr>
+  <tr><td>MEC1663 (EEPROM ~2К)</td><td>0x00</td><td>0x300–0x34F (хэш 0x310–0x34F ×2)</td><td><b>FF</b></td><td><span class="tag f">форум/эксп.</span></td></tr>
+</table>
+<p class="small mut">Форум предлагает для Nuvoton занулять широкий блок (0x_C420–0x_C56F, 0x150 б). Наш скрипт зануляет только маркер+хэш — этого достаточно и проверено. Широкий блок — лишний риск затереть не-парольные поля.</p>
+
+<h2 id="dmi">7. Восстановление serial / model / UUID (после erase)</h2>
+<p class="sub">Нужно только после полного <b>erase</b> (метод C). После патча дампа (метод A) — не требуется.</p>
+<ol class="steps">
+  <li>Инструмент: <b>ThinkPad Config Information Update Utility</b> (<code>usbfmtpw.exe</code> форматирует USB и копирует файлы). Грузись с этой USB как <b>EFI</b> (не Legacy).</li>
+  <li>Сначала <b>считай и запиши текущие ключи</b> (сфотографируй) — после initialize они сотрутся.</li>
+  <li><b>Initialize EEPROM</b> — очищает все ключи + UUID (убирает ошибку переполнения).</li>
+  <li>Добавь данные заново: Machine-Type-Model + серийный номер платы. Формат длинный, начинается с <code>1S</code>: <code>1S&lt;TTTT&gt;&lt;MMMMCC&gt;&lt;SSSSSSS&gt;</code>.
+    <div class="small mut" style="margin-top:6px">TTTT — Machine Type · MMMM — Model · CC — код страны · SSSSSSS — серийник. Данные есть на наклейках платы и днища.</div>
+  </li>
+  <li>Задай <b>Brand name</b> (напр. «T14s Gen 1») — иначе на старте писк и «Product Name is invalid».</li>
+  <li>В конце — <b>assign UUID → Yes</b>. После генерации UUID серийники уже не отредактировать без повторного initialize.</li>
+  <li>Перезагрузись, проверь BIOS: данные на месте, писка нет.</li>
+</ol>
+<p class="small mut">Для сложных случаев в сообществе ходит утилита «LENOVO DMI FIX». Применяй осознанно и только к своей плате.</p>
+
+<h2 id="trouble">8. Если не вышло</h2>
+<div class="grid">
+  <div class="card"><h3>Чтение «пустое» (всё FF/00)</h3><p class="small">Не подано питание на плату перед Read, либо не перемещён R/W-резистор, либо неверный профиль чипа. Подай питание, проверь резистор, выбери верный профиль (<code>MEC1633_256kB</code> для MEC).</p></div>
+  <div class="card"><h3>Пароль остался после процедуры</h3><p class="small">Неверная модель/профиль; на части моделей пароль может быть в BIOS-образе — тогда правь его отдельно. Для MEC — дай плате отлежаться без питания 5 мин перед reflash.</p></div>
+  <div class="card"><h3>Плата мертва после возврата резистора</h3><p class="small">Частый симптом метода C. Проверь, что резистор вернулся точно на место и ориентацию. 3.3V/5V могут быть, но без старта — перезалей оригинал, проверь пайку JTAG-точек.</p></div>
+  <div class="card"><h3>«Security CRC Bad» на старте</h3><p class="small">Нормально после снятия обнулением. Войди в BIOS, сбрось настройки к значениям по умолчанию (Load Defaults), сохрани.</p></div>
+  <div class="card"><h3>«Product Name is invalid» + писк</h3><p class="small">Не задан brand name / serial после erase. Пройди раздел 7 (Config Utility), задай brand name и MTM.</p></div>
+  <div class="card"><h3>Скрипт пишет «запись не найдена»</h3><p class="small">Либо пароля нет, либо формат EC не Nuvoton-совместимый (MEC/ITE/новый NPCX). Проверь, что подаёшь нужный файл (для MEC — EEPROM, не флеш).</p></div>
+</div>
+
+<h2 id="src">9. Источники и статус</h2>
+<ul class="small">
+  <li><b>Метод LPC-short + офсеты + «search for this shape»</b> — тема «Lenovo Thinkpad Ec Pwd Bypass», badcaps. <span class="tag f">форум</span></li>
+  <li><b>MEC1663 JTAG erase + профиль MEC1633_256kB + восстановление DMI</b> — тема «T14s — MEC-1663 — Jtag — Pinout» (успех подтверждён пользователем), badcaps. <span class="tag f">форум</span></li>
+  <li><b>Пинауты плат ↔ чип</b> — открытый сервисный профиль (SUCCESSOR): <code>MB connection NUVOTON.txt</code>, <code>MEC settings.txt</code>. <span class="tag f">форум</span></li>
+  <li><b>Структура записи Nuvoton и патч дампа</b> — анализ эталонных пар L14 Gen1/Gen2, см. <code>DEVELOPMENT.md</code>. <span class="tag v">проверено</span></li>
+  <li>repair.wiki (T490, MEC1663 EEPROM) — справочно.</li>
+</ul>
+
+<footer>
+  Черновик для живой проверки. Пинауты и профили — сверяй с бордвью своей ревизии; при расхождении верь бордвью, а не таблице.
+  «Проверено» относится к Nuvoton NPCE68 (метод A). Остальное — форумные данные, на нашем железе не подтверждены.
+  Снимай бэкап до любой записи.
+</footer>
+
+</div>
+</body>
+</html>

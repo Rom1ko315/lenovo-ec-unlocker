@@ -1,0 +1,14 @@
+# EC/BIOS dumps — NEVER commit real dumps: they contain device-unique data
+# (serial number, UUID/DMI, MAC) and may be someone else's machine.
+*.bin
+*.rom
+*.BIN
+*.ROM
+
+# regression scratch files produced by the tool
+*_Unlocked.bin
+_reg*.bin
+
+# Python
+__pycache__/
+*.pyc

@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ThinkPad — removing the supervisor password from the EC (hardware guide)</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --panel2:#1e222b; --ink:#e7ebf2; --mut:#9aa4b2;
+    --line:#2a2f3a; --acc:#4f9dff; --ok:#39d98a; --warn:#ffb020; --dang:#ff5c5c;
+    --chip:#232834;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:16px/1.6 -apple-system,Segoe UI,Roboto,Arial,sans-serif;}
+  .wrap{max-width:980px;margin:0 auto;padding:28px 20px 80px}
+  h1{font-size:30px;line-height:1.2;margin:.2em 0}
+  h2{font-size:23px;margin:1.8em 0 .5em;padding-top:.3em;border-top:1px solid var(--line)}
+  h3{font-size:18px;margin:1.4em 0 .4em;color:#cfe0ff}
+  a{color:var(--acc)}
+  code{background:#0b0d11;border:1px solid var(--line);border-radius:5px;padding:1px 6px;
+    font:14px/1.4 ui-monospace,Consolas,monospace;color:#d6e4ff}
+  .sub{color:var(--mut);font-size:15px}
+  .hero{background:linear-gradient(135deg,#1a2030,#12151c);border:1px solid var(--line);
+    border-radius:16px;padding:22px 24px;margin:10px 0 6px}
+  .pill{display:inline-block;background:var(--chip);border:1px solid var(--line);
+    border-radius:999px;padding:3px 11px;font-size:13px;color:var(--mut);margin:2px 4px 2px 0}
+  .box{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:14px 0;background:var(--panel)}
+  .danger{border-color:#5a2230;background:#1f1416}
+  .warn{border-color:#5a4620;background:#1f1a12}
+  .ok{border-color:#1f5a3f;background:#101c17}
+  .info{border-color:#234a6b;background:#101722}
+  .box .t{font-weight:700;margin-bottom:4px;display:flex;gap:8px;align-items:center}
+  .danger .t{color:var(--dang)} .warn .t{color:var(--warn)}
+  .ok .t{color:var(--ok)} .info .t{color:#7fb6ff}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:720px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:16px}
+  table{border-collapse:collapse;width:100%;margin:10px 0;font-size:14.5px}
+  th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:#11151c;color:#cfe0ff}
+  tr:nth-child(even) td{background:#141821}
+  .steps{counter-reset:s;list-style:none;padding:0;margin:0}
+  .steps>li{counter-increment:s;position:relative;padding:12px 12px 12px 54px;margin:10px 0;
+    background:var(--panel2);border:1px solid var(--line);border-radius:12px}
+  .steps>li::before{content:counter(s);position:absolute;left:12px;top:12px;width:30px;height:30px;
+    background:var(--acc);color:#001227;border-radius:50%;font-weight:800;display:flex;
+    align-items:center;justify-content:center}
+  .tag{font-size:12px;font-weight:700;border-radius:6px;padding:1px 7px;margin-left:6px;vertical-align:middle}
+  .tag.v{background:#103226;color:var(--ok);border:1px solid #1f5a3f}
+  .tag.f{background:#2a2410;color:var(--warn);border:1px solid #5a4620}
+  .tag.x{background:#2a1416;color:var(--dang);border:1px solid #5a2230}
+  .flow{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch;margin:12px 0}
+  .flow .n{flex:1 1 150px;min-width:140px;background:var(--panel2);border:1px solid var(--line);
+    border-radius:12px;padding:12px;text-align:center}
+  .flow .n b{display:block;font-size:15px;margin-bottom:3px}
+  .flow .n small{color:var(--mut)}
+  .arrow{align-self:center;color:var(--mut);font-size:22px}
+  nav.toc{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:16px 0}
+  nav.toc a{display:inline-block;margin:3px 14px 3px 0;font-size:14.5px}
+  .kbd{background:#0b0d11;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;
+    padding:1px 7px;font:13px ui-monospace,monospace}
+  .mut{color:var(--mut)} .small{font-size:14px}
+  .legend span{margin-right:14px;font-size:13.5px}
+  footer{margin-top:40px;color:var(--mut);font-size:13.5px;border-top:1px solid var(--line);padding-top:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<p style="text-align:right;font-size:14px;margin:0 0 6px"><a href="instructions.ru.html">🇷🇺 Русский</a> · <b>🇬🇧 English</b></p>
+
+<div class="hero">
+  <div class="sub">Service guide · only for your own / authorized hardware</div>
+  <h1>Removing the ThinkPad supervisor password from the EC</h1>
+  <p class="sub">The ThinkPad supervisor password is stored in the <b>EC</b> (embedded controller), not in the BIOS region of the SPI.
+  Here is how to clear it on a real board: the safe route via patching the dump with our script, and the "hard"
+  hardware methods (LPC-short, JTAG erase), with pinouts and data recovery.</p>
+  <div>
+    <span class="pill">Nuvoton NPCE68A/B</span>
+    <span class="pill">NPCE288/388</span>
+    <span class="pill">Microchip MEC1663</span>
+    <span class="pill">JTAG / LPC</span>
+    <span class="pill">RT809H · SVOD4</span>
+  </div>
+  <p class="legend small" style="margin-top:10px">
+    <span><span class="tag v">verified</span>— confirmed by us on hardware</span>
+    <span><span class="tag f">forum</span>— per the forum/author, not verified by us</span>
+    <span><span class="tag x">risk</span>— irreversible / can kill the board</span>
+  </p>
+</div>
+
+<div class="box danger">
+  <div class="t">⛔ Read this before you pick up the soldering iron</div>
+  <ul style="margin:.3em 0">
+    <li>Do this <b>only on your own hardware or with the owner's written permission</b>. This is a service operation, not bypassing someone else's protection.</li>
+    <li><b>Full backup before any write.</b> Save the original EC dump you read (and, for MEC, the EEPROM) into a separate folder — it is the only way back.</li>
+    <li>The "hard" method carries a real risk of <b>bricking</b> the board (the forum has many such cases). If you are not sure — use <b>Method A (dump patch)</b>, it does not touch anything extra.</li>
+    <li>A full MEC <b>erase</b> wipes the <b>serial / MAC / UUID</b> — you will have to restore them (section 7). Patching the dump does not do this.</li>
+    <li>No "save with F10" dialogs in the BIOS during the process — see method B.</li>
+  </ul>
+</div>
+
+<nav class="toc">
+  <b>Contents</b><br>
+  <a href="#id">1. Identify your EC</a>
+  <a href="#A">2. Method A — dump patch (recommended)</a>
+  <a href="#B">3. Method B — LPC-short (Nuvoton)</a>
+  <a href="#C">4. Method C — JTAG erase (MEC1663)</a>
+  <a href="#pins">5. JTAG pinouts</a>
+  <a href="#offsets">6. Where the password lives</a>
+  <a href="#dmi">7. Restoring serial/UUID</a>
+  <a href="#trouble">8. If it did not work</a>
+  <a href="#src">9. Sources</a>
+</nav>
+
+<h2 id="id">1. Identify your EC and choose a method</h2>
+<p>First figure out which EC chip is on the board (by the chip marking or by the model/board NM-xxxx).
+This determines both where the password lives and which method to clear it with.</p>
+
+<table>
+  <tr><th>EC chip</th><th>Example models / boards</th><th>Where the password is</th><th>Clearing</th><th>Method</th></tr>
+  <tr>
+    <td><b>Nuvoton NPCE68A</b><br>256 KB, CR16 core</td>
+    <td>L14/L15 Gen1 (NM-C631), L14 (NM-C741), L13 Gen2 (LAR-2)</td>
+    <td>in the main EC flash: records <code>…C422/…D422</code></td>
+    <td>zero out marker+hash → <b>00</b></td>
+    <td>A <span class="tag v">verified</span> / B</td>
+  </tr>
+  <tr>
+    <td><b>Nuvoton NPCE68B</b><br>384 KB, CR16 core</td>
+    <td>L14/L15 Gen2 (NM-D271), L14 G2 AMD (NM-D391)</td>
+    <td>EC flash: <code>0x5C422/0x5D422</code></td>
+    <td>zero out marker+hash → <b>00</b></td>
+    <td>A <span class="tag v">verified</span> / B</td>
+  </tr>
+  <tr>
+    <td><b>Nuvoton NPCE288/388</b></td>
+    <td>X13 Yoga G1, X390 Yoga, L13 Yoga, L380/L390</td>
+    <td>flash: blocks <code>0x36000…0x366CF</code></td>
+    <td>fill blocks → <b>00</b></td>
+    <td>A <span class="tag f">forum</span> / B</td>
+  </tr>
+  <tr>
+    <td><b>Microchip MEC1663</b><br>ARC core</td>
+    <td>T490/T590/P53s (NM-B901), T480s/T490 (NM-B891), T14s (NM-C891), T14/T15 G1 (NM-C931)</td>
+    <td>in the internal <b>EEPROM ~2 KB</b>: <code>0x300–0x34F</code></td>
+    <td>patch: fill <b>FF</b> · or hw-erase</td>
+    <td>A <span class="tag f">forum</span> / C</td>
+  </tr>
+  <tr>
+    <td><b>MEC1503 / MEC1723</b> (eSPI)</td>
+    <td>T14s G2, X1 Yoga 6, X1 Carbon 10</td>
+    <td>—</td>
+    <td colspan="2">LPC-short <b>does not work</b> (eSPI bus). Only chip replacement/special methods — outside this guide.</td>
+  </tr>
+  <tr>
+    <td><b>Nuvoton NPCX99x</b> (Cortex-M4, SWD)</td>
+    <td>NM-C262/C651/D355 and many others (new stuff)</td>
+    <td colspan="3" class="mut">Offsets/method not confirmed by us. Access via SWD (JEN+SWCLK+SWIO). A real dump pair is needed.</td>
+  </tr>
+</table>
+
+<div class="box info">
+  <div class="t">💡 The main fork in the road</div>
+  <p style="margin:.2em 0"><b>Method A (dump patch)</b> — you read the dump with a programmer, edit the file on the PC with our script, and write it back.
+  For Nuvoton this is <b>verified on hardware</b>, serial/UUID are not touched. <b>Start with it.</b><br>
+  <b>Methods B/C</b> — "live" intervention in the hardware (shorting the bus / full erase). Needed if you cannot read/write the dump with a programmer, or if method A is not yet confirmed for your chip.</p>
+</div>
+
+<h2 id="A">2. Method A — read the dump, patch it, write it back <span class="tag v">recommended</span></h2>
+<p>The safest route. You do not erase the whole chip — you only zero out the password record in the file.
+serial/MAC/UUID stay in place.</p>
+
+<div class="flow">
+  <div class="n"><b>1 · Read</b><small>read the EC dump with a programmer (JTAG/SPI)</small></div>
+  <div class="arrow">→</div>
+  <div class="n"><b>2 · Backup</b><small>a copy of the original into a separate folder</small></div>
+  <div class="arrow">→</div>
+  <div class="n"><b>3 · Patch</b><small>drag the dump onto the script</small></div>
+  <div class="arrow">→</div>
+  <div class="n"><b>4 · Write</b><small>write <code>*_Unlocked.bin</code> back</small></div>
+  <div class="arrow">→</div>
+  <div class="n"><b>5 · Boot</b><small>password cleared</small></div>
+</div>
+
+<ol class="steps">
+  <li><b>Power the board</b> before reading the EC (without power many MEC/Nuvoton read as "empty"). Connect the programmer to the EC via JTAG/SPI (pinout — section 5).</li>
+  <li><b>Read</b> — read the full EC dump. For Nuvoton this is 256/384 KB; for MEC — the flash and the <b>EEPROM ~2 KB</b> separately (the password is in the EEPROM!).</li>
+  <li><b>Save the original</b> into a separate folder with a clear name (model, board, revision, date). This is your rollback point.</li>
+  <li><b>Patch it:</b> drag the dump onto <code>lenovo_ec_unlock.bat</code> (or onto <code>lenovo_ec_unlock.py</code>). A <code>&lt;name&gt;_Unlocked.bin</code> will appear next to it.
+    <div class="box ok small" style="margin:10px 0 2px">
+      <div class="t">What the script does</div>
+      It finds the password record <b>by its shape</b> (marker + a 32-byte hash repeated twice), not by hard addresses, and zeroes it out.
+      For Nuvoton NPCE68 — <span class="tag v">verified</span> (L14 Gen1 256 KB and L14 Gen2 Intel 384 KB were read and flashed). The MEC branch (EEPROM → FF) — <span class="tag f">experimental</span>.
+      If there is no password — the file is not created ("record not found").
+    </div>
+  </li>
+  <li><b>Check</b> the script's report: how many records were found and how many bytes were zeroed. For NPCE68 it is usually 3–4 records (full + partial).</li>
+  <li><b>Write</b> — write <code>*_Unlocked.bin</code> back into the EC with the same programmer. Remove power, reassemble, power on.</li>
+  <li>On the first boot a <b>"Security CRC Bad"</b> is possible — it is cured by resetting BIOS settings to their defaults (this is normal).</li>
+</ol>
+
+<div class="box warn small">
+  <div class="t">Why A is safer than erase</div>
+  A full chip erase (method C) wipes both the password area and the serial/UUID/MAC — followed by a long restore (section 7).
+  Patching the dump changes only the password bytes, everything else stays as it was.
+</div>
+
+<h2 id="B">3. Method B — "live" shorting of the LPC (Nuvoton) <span class="tag f">forum</span> <span class="tag x">risk</span></h2>
+<p class="sub">Source: the badcaps thread on the method, "Lenovo Thinkpad Ec Pwd Bypass". Applicable to Nuvoton (NPCE68B, NPCE288/388) and ITE; works as long as the bus is <b>LPC</b>, not eSPI.</p>
+
+<p>The idea: at boot you briefly "jam" the LPC bus (short the data lines <code>LAD0..3</code> to GND), the EC cannot read its protected information and continues booting without the password check. Then the password is simply cleared by entering it.</p>
+
+<ol class="steps">
+  <li>Find the lines <b>LAD0, LAD1, LAD2, LAD3</b> (LPC data) on the board — from the schematic/boardview. There are dedicated test pads near the traces (but the resistors on the path may be absent — check).</li>
+  <li>Power on the laptop. At the right moment <b>briefly short <code>LAD0:3</code> to GND</b> (like the old SDA/SCL trick). <b>The timing is critical</b> — sometimes several attempts are needed. Watch the author's video to catch the moment.</li>
+  <li>Once the BIOS lets you in — go to the password item and <b>clear it: Enter twice</b> (empty old → empty new).</li>
+  <li class="box danger" style="list-style:none">
+    <b>Do NOT save with <span class="kbd">F10</span>.</b> Just clear the password by entering it. If the serial/uuid were damaged along the way, saving with F10 will write garbage. (A direct recommendation from the author.)
+  </li>
+  <li>Done. "ITE and Nuvoton — easy; MEC16 — finicky, often takes several attempts" (the author's words).</li>
+</ol>
+
+<div class="box warn small">
+  <div class="t">Limits of method B</div>
+  Does not work on <b>eSPI</b> (MEC1503, MEC1723, some new NPCX997 — T16 G1, L15 G3). There LPC is no longer used.
+</div>
+
+<h2 id="C">4. Method C — JTAG: read → erase → write back (MEC1663) <span class="tag f">forum, mixed results</span> <span class="tag x">risk</span></h2>
+<p class="sub">Source: the badcaps thread on MEC1663 JTAG; success confirmed by a user on T490s/T14s after fixing the profile. Same pinout/method for T490S / X390.</p>
+
+<p>On the MEC the password lives in a "protected" area. A full erase resets it to default (empty) — the password disappears. But along with it the serial/UUID are wiped (section 7).</p>
+
+<ol class="steps">
+  <li><b>Find and move the R/W resistor (10 kΩ).</b> On many boards EC read/write over JTAG is enabled by moving a single resistor. Its position <b>depends on the board</b> — look it up on the schematic. Remember the original spot.</li>
+  <li><b>Power the board</b> (otherwise the read will be empty — a common mistake in the thread).</li>
+  <li>Connect an <b>RT809H</b> (or SVOD3/SVOD4) via JTAG (pinout — section 5).
+    <div class="box info small" style="margin:10px 0 2px">
+      <div class="t">Important profile correction</div>
+      On the RT809H choose the profile <b><code>MEC1633_256kB</code></b>, <u>not</u> <code>MEC-1633#ISP</code> (the original guide had an error; it was switching the profile that gave the working result). The EC on the T14s is 256 KB.
+      <br><b>Note:</b> the profile name (<code>1633</code>) and size (<code>256kB</code>) do not match the chip (MEC<b>1663</b>) nor the "EEPROM 2 KB / flash 288 KB" from the forum data — this is forum empirics, a profile for a different chip. Before writing, make a backup and verify the chip ID; if in doubt, do not write.
+    </div>
+  </li>
+  <li><b>Read</b> — read the dump. Save it (it is both the backup and what we will write back).</li>
+  <li><b>Erase</b> — erase the chip.</li>
+  <li><b>Remove power</b> (the charger, the BIOS battery, the main battery) and let the board "rest" for <b>2–5 minutes</b>.</li>
+  <li><b>Write</b> — write back <b>the same</b> dump you read. The password is now cleared.
+    <div class="box info small" style="margin:10px 0 2px">
+      <div class="t">Why writing back the same dump does NOT bring the password back</div>
+      On the MEC the password lives in a <b>protected (secure) area</b> that is <u>not</u> present in
+      the ordinary dump you read. The <b>Erase</b> step resets this secret area to
+      default (empty), and <b>Write</b> restores only the main firmware from your
+      file — the password was never in it, so it does not come back. <b>Important:</b> if
+      instead you read a dump where the password IS VISIBLE in the file itself (method A, Nuvoton/ITE), then
+      it is the opposite — you must patch the file, otherwise writing it back brings the password back.
+    </div>
+  </li>
+  <li><b>Return the R/W resistor</b> to its original spot (for normal operation).</li>
+  <li>Restore the serial/UUID (section 7), otherwise at boot there is a beep and "Product Name is invalid".</li>
+</ol>
+
+<div class="box danger small">
+  <div class="t">Honestly about the results</div>
+  The thread has many posts saying "after returning the resistor the board does not start" and "the password stayed". There are successes (confirmed), but the method is finicky. So: <b>a mandatory backup</b>, and if possible try <b>Method A</b> first (patching the EEPROM dump without a full erase).
+</div>
+
+<h2 id="pins">5. JTAG pinouts / connection</h2>
+<p class="sub">From the open service profile (SUCCESSOR). The numbers are keyboard connector contacts (<code>KB_pins</code>). Check against the boardview of your revision — on some boards a strap resistor is needed.</p>
+
+<h3>Nuvoton NPCE68 (CR16) — JTAG</h3>
+<table>
+  <tr><th>Board</th><th>Model / chip</th><th>KB</th><th>JEN(K)</th><th>TCK</th><th>TMS</th><th>TDI</th><th>TDO</th></tr>
+  <tr><td><b>Standard</b></td><td>NPCE68 default</td><td>30 · 1MM</td><td>7</td><td>19</td><td>20</td><td>21</td><td>10</td></tr>
+  <tr><td><b>NM-D271</b></td><td>L14/L15 G2 · NPCE68BPA0DX (384K)</td><td>40 · 05MM</td><td>7</td><td>13</td><td>11</td><td>14</td><td>17</td></tr>
+  <tr><td><b>NM-D391</b></td><td>L14 G2 AMD · NPCE68BPA0DX (384K)</td><td>40 · 05MM</td><td>7</td><td>13</td><td>11</td><td>14</td><td>17</td></tr>
+  <tr><td><b>NM-C741</b></td><td>L14 G1 · NPCE68APA0DX (256K)</td><td>40 · 05MM</td><td>7</td><td>13</td><td>11</td><td>14</td><td>17</td></tr>
+  <tr><td><b>NM-C631</b></td><td>L14/L15 G1 · NPCE68APA0DX (256K)</td><td>40 · 05MM</td><td>7</td><td>13</td><td>11</td><td>14</td><td>17</td></tr>
+  <tr><td><b>LAR-2</b></td><td>L13 G2 · NPCE68BPA1DX (384K)</td><td>36 · 05MM</td><td>7</td><td>13</td><td>11</td><td>14</td><td>17</td></tr>
+</table>
+<p class="small mut">Direction/pitch: LEFT DOWN, 0.5 mm pitch (unless otherwise noted). "JEN=log.0" enables JTAG.</p>
+
+<h3>Microchip MEC1663 — JTAG</h3>
+<table>
+  <tr><th>Board</th><th>Model</th><th>KB</th><th>TMS</th><th>TDI</th><th>TDO</th><th>TCK</th></tr>
+  <tr><td><b>NM-B901</b></td><td>T490/T590/P53s/P43s</td><td>40 · 05MM</td><td>28</td><td>31</td><td>26</td><td>27</td></tr>
+  <tr><td><b>NM-B891</b></td><td>T480s/T490 (SCLK=1)</td><td>36 · 05MM</td><td>28</td><td>31</td><td>26</td><td>27</td></tr>
+  <tr><td><b>NM-C891</b></td><td>T14s Gen1</td><td>—</td><td>28</td><td>31</td><td>26</td><td>27</td></tr>
+  <tr><td><b>NM-C931</b></td><td>T14/T15 Gen1</td><td>40 · 05MM</td><td>28</td><td>31</td><td>26</td><td>27</td></tr>
+</table>
+<p class="small mut">Profile on the RT809H: <code>MEC1633_256kB</code>. The same pinout/method works for T490S/X390. The R/W resistor 10K is moved, position depends on the board.</p>
+
+<h3>Nuvoton NPCX99x (Cortex-M4) — SWD</h3>
+<p class="small">A different interface: <code>JEN + SWCLK + SWIO</code> (usually KB_pins=40/36, JEN=7 SWCLK=13 SWIO=11). The password-removal method is <b>not confirmed</b> by us — a real dump pair is needed.</p>
+
+<h2 id="offsets">6. Where the password lives (for manual checking)</h2>
+<p class="sub">Nuvoton record structure: <code>[marker: 2 identical bytes ≠00/FF]</code> → (0x0E later) → <code>[hash 32 b]×2</code>. The marker is a version code (we have seen <code>89 89, 02 02, 74 74, B4 B4, 43 43</code>), not a constant.</p>
+<table>
+  <tr><th>EC</th><th>DMI start</th><th>Password area</th><th>Fill with</th><th>Status</th></tr>
+  <tr><td>NPCE68A (256K)</td><td>0x3C120 / 0x3D120</td><td>records at 0x3C422 / 0x3D422 (+partial)</td><td><b>00</b></td><td><span class="tag v">verified</span></td></tr>
+  <tr><td>NPCE68B (384K)</td><td>0x5C120 / 0x5D120</td><td>0x5C422 / 0x5D422 (+partial)</td><td><b>00</b></td><td><span class="tag v">verified</span></td></tr>
+  <tr><td>NPCE288/388</td><td>0x30000</td><td>14 blocks of 0x50: 0x36000…0x366CF</td><td><b>00</b></td><td><span class="tag f">forum</span></td></tr>
+  <tr><td>MEC1663 (EEPROM ~2K)</td><td>0x00</td><td>0x300–0x34F (hash 0x310–0x34F ×2)</td><td><b>FF</b></td><td><span class="tag f">forum/exp.</span></td></tr>
+</table>
+<p class="small mut">The forum suggests zeroing a wide block for Nuvoton (0x_C420–0x_C56F, 0x150 b). Our script zeroes only the marker+hash — this is enough and verified. The wide block is an extra risk of wiping non-password fields.</p>
+
+<h2 id="dmi">7. Restoring serial / model / UUID (after erase)</h2>
+<p class="sub">Needed only after a full <b>erase</b> (method C). After patching the dump (method A) — not required.</p>
+<ol class="steps">
+  <li>Tool: <b>ThinkPad Config Information Update Utility</b> (<code>usbfmtpw.exe</code> formats the USB and copies the files). Boot from this USB as <b>EFI</b> (not Legacy).</li>
+  <li>First <b>read and write down the current keys</b> (photograph them) — after initialize they will be wiped.</li>
+  <li><b>Initialize EEPROM</b> — clears all keys + UUID (removes the overflow error).</li>
+  <li>Add the data back: Machine-Type-Model + the board serial number. The format is long and starts with <code>1S</code>: <code>1S&lt;TTTT&gt;&lt;MMMMCC&gt;&lt;SSSSSSS&gt;</code>.
+    <div class="small mut" style="margin-top:6px">TTTT — Machine Type · MMMM — Model · CC — country code · SSSSSSS — serial. The data is on the labels of the board and the bottom case.</div>
+  </li>
+  <li>Set the <b>Brand name</b> (e.g. "T14s Gen 1") — otherwise at boot there is a beep and "Product Name is invalid".</li>
+  <li>At the end — <b>assign UUID → Yes</b>. After the UUID is generated, the serials can no longer be edited without initializing again.</li>
+  <li>Reboot, check the BIOS: the data is in place, no beep.</li>
+</ol>
+<p class="small mut">For tricky cases the community has a "LENOVO DMI FIX" utility. Use it deliberately and only on your own board.</p>
+
+<h2 id="trouble">8. If it did not work</h2>
+<div class="grid">
+  <div class="card"><h3>Read is "empty" (all FF/00)</h3><p class="small">No power applied to the board before Read, or the R/W resistor was not moved, or the wrong chip profile. Apply power, check the resistor, choose the right profile (<code>MEC1633_256kB</code> for MEC).</p></div>
+  <div class="card"><h3>Password stayed after the procedure</h3><p class="small">Wrong model/profile; on some models the password may be in the BIOS image — then edit that separately. For MEC — let the board rest without power for 5 min before reflash.</p></div>
+  <div class="card"><h3>Board dead after returning the resistor</h3><p class="small">A common symptom of method C. Check that the resistor returned exactly to its place and orientation. 3.3V/5V may be present, but without a boot — reflash the original, check the soldering of the JTAG points.</p></div>
+  <div class="card"><h3>"Security CRC Bad" at boot</h3><p class="small">Normal after clearing by zeroing. Enter the BIOS, reset settings to defaults (Load Defaults), save.</p></div>
+  <div class="card"><h3>"Product Name is invalid" + beep</h3><p class="small">No brand name / serial set after erase. Go through section 7 (Config Utility), set the brand name and MTM.</p></div>
+  <div class="card"><h3>Script says "record not found"</h3><p class="small">Either there is no password, or the EC format is not Nuvoton-compatible (MEC/ITE/new NPCX). Check that you are feeding the right file (for MEC — the EEPROM, not the flash).</p></div>
+</div>
+
+<h2 id="src">9. Sources and status</h2>
+<ul class="small">
+  <li><b>LPC-short method + offsets + "search for this shape"</b> — the thread "Lenovo Thinkpad Ec Pwd Bypass", badcaps. <span class="tag f">forum</span></li>
+  <li><b>MEC1663 JTAG erase + the MEC1633_256kB profile + DMI restore</b> — the thread "T14s — MEC-1663 — Jtag — Pinout" (success confirmed by a user), badcaps. <span class="tag f">forum</span></li>
+  <li><b>Board ↔ chip pinouts</b> — the open service profile (SUCCESSOR): <code>MB connection NUVOTON.txt</code>, <code>MEC settings.txt</code>. <span class="tag f">forum</span></li>
+  <li><b>Nuvoton record structure and the dump patch</b> — analysis of the reference L14 Gen1/Gen2 pairs, see <code>DEVELOPMENT.md</code>. <span class="tag v">verified</span></li>
+  <li>repair.wiki (T490, MEC1663 EEPROM) — for reference.</li>
+</ul>
+
+<footer>
+  A draft for live checking. Pinouts and profiles — verify against the boardview of your revision; if they differ, trust the boardview, not the table.
+  "Verified" applies to Nuvoton NPCE68 (method A). The rest is forum data, not confirmed on our hardware.
+  Make a backup before any write.
+</footer>
+
+</div>
+</body>
+</html>
