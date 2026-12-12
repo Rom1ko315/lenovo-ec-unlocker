@@ -36,6 +36,7 @@ import sys
 MARKER_GAP = 0x0E   # хэш начинается через столько байт после маркера
 HASH_LEN = 32       # длина одной копии хэша
 MIN_DISTINCT = 8    # мин. число разных байт в хэше (отсечь мусор/00/FF)
+MIN_FRAGMENT = 3    # мин. длина префикса половины хэша, который чистим в журнале
 # Порог правдоподобия. У настоящего EC-дампа пароль ОДИН = один хэш, но хранится
 # в нескольких копиях (full + partial); копий реально бывает и больше 10
 # (подтверждено в железе на L14 Gen1 — дамп с 12 записями). Поэтому отвергаем НЕ
@@ -136,20 +137,51 @@ def find_records(data: bytes):
     return records
 
 
-def unlock(data: bytearray):
-    """Обнуляет все найденные записи пароля. Возвращает (records, bytes_changed)."""
-    records = find_records(bytes(data))
+def _occurrences(data: bytes, pat: bytes):
+    """Все смещения вхождений pat в data."""
+    out = []
+    start = 0
+    while True:
+        idx = data.find(pat, start)
+        if idx < 0:
+            break
+        out.append(idx)
+        start = idx + 1
+    return out
+
+
+def _zero_range(data: bytearray, a: int, b: int) -> int:
+    """Зануляет data[a:b], возвращает число реально изменённых байт."""
     changed = 0
-    for r in records:
-        for off in (r["marker_off"], r["marker_off"] + 1):
-            if data[off] != 0:
-                data[off] = 0
-                changed += 1
-        for off in range(r["hash_off"], r["hash_off"] + r["hash_len"]):
-            if data[off] != 0:
-                data[off] = 0
-                changed += 1
-    # --- самопроверка: во всех найденных записях реально должны быть нули ---
+    for off in range(a, b):
+        if 0 <= off < len(data) and data[off] != 0:
+            data[off] = 0
+            changed += 1
+    return changed
+
+
+def _second_half(data: bytes, h1: bytes):
+    """По первой половине хэша (16 б) вернуть вторую (16 б): самые частые
+    16 байт, идущие сразу за h1 и похожие на хэш. None — если не нашлось."""
+    from collections import Counter
+    c = Counter()
+    for idx in _occurrences(data, h1):
+        tail = data[idx + 16:idx + 32]
+        if (len(tail) == 16 and tail != h1
+                and tail.count(tail[0]) != 16 and len(set(tail)) >= MIN_DISTINCT):
+            c[bytes(tail)] += 1
+    if not c:
+        return None
+    return c.most_common(1)[0][0]
+
+
+def _selfcheck(data: bytearray, records, halves):
+    rest = bytes(data)
+    for h1, h2 in halves:
+        for pat in (h1, h2):
+            if pat and pat in rest:
+                raise RuntimeError(
+                    "Самопроверка не прошла: в выводе остались следы хэша пароля")
     for r in records:
         span = [r["marker_off"], r["marker_off"] + 1]
         span += list(range(r["hash_off"], r["hash_off"] + r["hash_len"]))
@@ -157,6 +189,100 @@ def unlock(data: bytearray):
             raise RuntimeError(
                 "Самопроверка не прошла: запись 0x%06X обнулена не полностью"
                 % r["marker_off"])
+
+
+def unlock(data: bytearray):
+    """Снимает пароль супервизора: зануляет маркеры и ВСЕ копии хэша.
+
+    Работает в двух режимах:
+      * чистый (compacted) дамп — маркер + хэш, записанный один/два раза;
+        результат байт-в-байт как у прежней версии;
+      * журнальный (незасжатое конфиг-хранилище EC) — один и тот же хэш
+        размазан по append-логу десятком копий с РАЗНЫМИ маркерами
+        (77 77 / 77 00 / 00 00) + растущие побайтно фрагменты. Если после
+        штатного прохода в файле остаются целые копии хэша — включается
+        второй проход и чистит всё согласованно (иначе EC даёт «bad SVP data»).
+    Возвращает (records, bytes_changed)."""
+    orig = bytes(data)
+    records = find_records(orig)
+    if not records:
+        return [], 0
+
+    # --- этап 1: штатное обнуление найденных записей (прежнее поведение) ---
+    changed = 0
+    for r in records:
+        changed += _zero_range(data, r["marker_off"], r["marker_off"] + 2)
+        changed += _zero_range(data, r["hash_off"], r["hash_off"] + r["hash_len"])
+
+    # полный хэш (обе половины) для каждого найденного пароля
+    halves = []
+    seen = set()
+    for r in records:
+        h1 = orig[r["hash_off"]:r["hash_off"] + 16]
+        if h1 in seen:
+            continue
+        seen.add(h1)
+        halves.append((h1, _second_half(orig, h1)))
+
+    # остались ли ЦЕЛЫЕ 16-байтные копии хэша? нет — это чистый дамп, выходим
+    def residual():
+        rest = bytes(data)
+        for h1, h2 in halves:
+            if h1 in rest or (h2 and h2 in rest):
+                return True
+        return False
+
+    if not residual():
+        _selfcheck(data, records, halves)
+        return records, changed
+
+    # --- этап 2: журнальный формат, чистим все копии согласованно ---
+    positions = []
+    for h1, h2 in halves:
+        positions += _occurrences(orig, h1)
+        if h2:
+            positions += _occurrences(orig, h2)
+    lo = max(0, min(positions) - 0x200)
+    hi = min(len(data), max(positions) + 16 + 0x200)
+
+    for h1, h2 in halves:
+        # 2a: целые 16-байтные копии — во всём файле (энтропии хватает, ложных нет)
+        for pat in (h1, h2):
+            if not pat:
+                continue
+            for idx in _occurrences(bytes(data), pat):
+                changed += _zero_range(data, idx, idx + 16)
+        # 2b: маркеры записей — за 0x0E до каждой копии ПЕРВОЙ половины
+        for idx in _occurrences(orig, h1):
+            if not (lo <= idx < hi):
+                continue
+            m = idx - MARKER_GAP
+            if m < 0:
+                continue
+            b0, b1 = data[m], data[m + 1]
+            # равные байты (02 02 / 76 76 / 77 77) либо одиночный тип-байт (77 00)
+            if b0 not in (0x00, 0xFF) and (b1 == b0 or b1 == 0x00):
+                changed += _zero_range(data, m, m + 1)
+                if b1 == b0:
+                    changed += _zero_range(data, m + 1, m + 2)
+
+    # 2c: короткие префиксы половин (растущий append-лог) — только внутри кластера
+    for h1, h2 in halves:
+        for pat in (h1, h2):
+            if not pat:
+                continue
+            i = lo
+            while i < hi - MIN_FRAGMENT:
+                k = 0
+                while k < 16 and i + k < hi and data[i + k] == pat[k]:
+                    k += 1
+                if k >= MIN_FRAGMENT:
+                    changed += _zero_range(data, i, i + k)
+                    i += k
+                else:
+                    i += 1
+
+    _selfcheck(data, records, halves)
     return records, changed
 
 
@@ -265,6 +391,10 @@ def process_file(path: str) -> str:
                      % (r["kind"], r["marker_off"], r["marker"], r["marker"],
                         r["hash_off"], r["hash_len"]))
     lines.append("  обнулено байт: %d" % changed)
+    record_span = sum(2 + r["hash_len"] for r in records)
+    if changed > record_span:
+        lines.append("  формат журнальный (незасжатое хранилище EC): дочищены ВСЕ")
+        lines.append("  копии хэша и фрагменты лога — иначе EC даёт «bad SVP data».")
     if changed == 0:
         lines.append("  (записи уже были пустыми — пароль уже снят)")
     if len(data) not in EC_SIZES and len(data) > max(EC_SIZES):

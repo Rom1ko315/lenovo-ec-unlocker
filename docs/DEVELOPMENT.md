@@ -23,11 +23,20 @@ Logic in `find_records()` (`lenovo_ec_unlock.py`):
 - **Pass 2 — partial copies:** a marker (≠ `00`/≠ `FF`) + first 16 bytes matching the hash
   of an already-found full record (and not overlapping it).
 
-**Removal** (`unlock()`): zero the marker (2 bytes → `00`) and all hash bytes (→ `00`) in
-**every** found record. Empty (`00`) and erased (`FF`) areas are left alone.
+**Removal** (`unlock()`) is **two-stage**:
+
+1. zero the marker (2 bytes → `00`) and all hash bytes (→ `00`) in **every** record found
+   by `find_records()` (the clean-format pass above);
+2. if, after stage 1, whole copies of the hash still remain in the file (**journaled
+   format**, see §2), a second pass scrubs every remaining copy of both 16-byte halves,
+   their growing fragments in the EC write-log, and their markers — confined to the config
+   cluster so EC code is never touched.
+
+On a clean (compacted) dump stage 2 finds nothing and the output is identical to the
+original one-pass behavior. Empty (`00`) and erased (`FF`) areas are left alone.
 
 The marker is a **type/version code**, not a constant (`89 89`, `02 02`, `74 74`, `B4 B4`,
-`43 43`; `8B 8B` on ITE). The detector does not depend on its value.
+`43 43`, `77 77`/`77 00`; `8B 8B` on ITE). The detector does not depend on its value.
 
 ## 2. Critical: zero ALL copies consistently
 
@@ -40,6 +49,21 @@ After zeroing all 12, the laptop booted with no password. **The copy count is no
 (that unit had BIOS 1.23; dependence on EC/BIOS firmware version is unconfirmed) — never
 rely on a fixed number, neither in removal nor in the guard.
 
+### 2a. Journaled (un-compacted) config store
+
+On some units the EC config store is captured mid-journal: instead of a few clean records
+(`marker + hash ×2`), the same hash is spread across an **append-only log** — many copies
+with varied markers (`77 77`, `77 00` = single `0x77` type byte + sequence, `00 00`), the
+two 16-byte halves stored separately, plus fragments where the hash grows one byte per log
+entry. The clean-format `find_records()` only catches the `2-equal-byte` markers, so it
+leaves `77 00` copies and the second half of the active record behind → **"bad SVP data"**.
+
+Verified on hardware (L14 Gen 1): zeroing **only the first half (H1) of every copy** is the
+property that matters — two other journaled units booted fine with leftover second-half
+fragments, while the unit that kept even one intact H1 copy failed. The tool's stage-2 pass
+removes all of it (both halves + fragments + markers), which is a strict superset and is the
+transformation confirmed in the field.
+
 ## 3. Key parameters (`lenovo_ec_unlock.py`)
 
 ```python
@@ -47,6 +71,7 @@ rely on a fixed number, neither in removal nor in the guard.
 MARKER_GAP   = 0x0E   # hash = marker + 0x0E
 HASH_LEN     = 32     # length of one hash copy
 MIN_DISTINCT = 8      # hash entropy threshold (reject junk/FF/00)
+MIN_FRAGMENT = 3      # min hash-half prefix length scrubbed in the journal log
 
 # False-positive guard (e.g. on a full BIOS/SPI image)
 MAX_DISTINCT_HASHES = 4   # max plausible number of distinct "passwords"
