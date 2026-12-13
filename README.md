@@ -60,7 +60,9 @@ You are responsible for how you use it. The authors are not liable for any damag
 
 > If the laptop shows **"bad SVP data"** after flashing: the password record is stored in
 > several copies and the EC cross-checks them — all copies must be zeroed consistently.
-> This tool does that automatically; an older/partial patch is the usual cause.
+> This tool does that automatically, including **un-compacted ("journaled") config stores**
+> where the record is spread across the EC's append-log with mixed markers. An
+> older/partial patch is the usual cause of the error.
 
 ## 2. Continue development with an AI agent (Claude, etc.)
 
@@ -108,6 +110,11 @@ and structure in issues/PRs.
 - Empty (`00`) and erased (`FF`) areas are left untouched.
 - **All copies must be zeroed together** (the EC cross-checks them) — the count varies
   (dumps with 12 copies of one password have been seen), so never rely on a fixed number.
+- Some units capture the EC config store **mid-journal** (un-compacted): the same hash is
+  spread across an append-log in many copies with **mixed markers** (`77 77`, `77 00`,
+  `00 00`) and its two 32-byte halves land separately. The tool detects leftover whole
+  copies after the normal pass and runs a **second scrubbing pass** over the record cluster
+  so no intact copy of the hash survives.
 
 ## Limits & false-positive guard
 
@@ -207,7 +214,9 @@ Lenovo ThinkPad. Скрипт находит в дампе запись паро
 
 > Если после прошивки ноут пишет **«bad SVP data»**: запись пароля хранится в нескольких
 > копиях, и EC сверяет их между собой — обнулять нужно **все** копии согласованно. Этот
-> скрипт делает так автоматически; обычная причина ошибки — старый/частичный патч.
+> скрипт делает так автоматически, в том числе для **несжатых («журнальных») хранилищ**,
+> где запись размазана по append-логу EC с разными маркерами. Обычная причина ошибки —
+> старый/частичный патч.
 
 ## 2. Как продолжить доработку под себя (с Клодом или другим ИИ-агентом)
 
@@ -253,6 +262,11 @@ Lenovo ThinkPad. Скрипт находит в дампе запись паро
 - Пустые (`00`) и стёртые (`FF`) области не трогаются.
 - **Обнулять все копии вместе** (EC их сверяет) — число копий непостоянно (встречались
   дампы с 12 копиями), поэтому нельзя закладываться на фиксированное количество.
+- На части аппаратов хранилище EC снято **в середине журнала** (несжатое): тот же хэш
+  размазан по append-логу во множестве копий с **разными маркерами** (`77 77`, `77 00`,
+  `00 00`), а две его половины по 32 байта лежат раздельно. Скрипт замечает уцелевшие
+  после штатного прохода копии и делает **второй проход** по кластеру записей, чтобы не
+  осталось ни одной целой копии хэша.
 
 ## Границы и защита от ложных срабатываний
 
