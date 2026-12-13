@@ -9,8 +9,15 @@ A) NUVOTON NPCE68 (детект по СИГНАТУРЕ, не зависит о�
    * L14 Gen 2 (NPCE68BPA0DX, 384 КБ)
    Также переваривает EC-регион внутри полного дампа BIOS (32/16 МБ).
    Запись пароля:
-       [маркер: 2 одинаковых байта] ...(+0x0E)... [хэш 32 б][хэш 32 б]
+       [маркер: 2 байта] ...(+0x0E)... [хэш 32 б][хэш 32 б]
    Маркер != 00/FF = "пароль установлен"; хэш записан дважды подряд.
+   ВАЖНО (подтверждено на железо-эталонах L14Gen1/Gen2/12copies/ITE): 2 байта
+   «маркера» — это ДВЕ 8-битные контрольные суммы, по одной на копию хэша:
+   marker[0] = sum(первой копии)&0xFF, marker[1] = sum(второй копии)&0xFF.
+   На чистом (compacted) дампе обе копии идентичны → суммы равны → 2 одинаковых
+   байта. Это даёт строгую проверку записи (см. cs_ok) и почти убирает ложные
+   срабатывания на полном BIOS. Журнальный формат так НЕ проверяется (там перед
+   записью лежит тип-байт + статус, а не чек-сумма) — его держит 2-й проход unlock.
    Снятие = обнулить маркер (-> 00 00) и байты хэша (-> 00) во всех копиях.
    Пустые (00) и стёртые (FF) области не трогаются.
 
@@ -59,6 +66,11 @@ MEC_FILL = 0xFF           # чем затирать (у MEC — FF, не 00!)
 MEC_SIZES = (2048, 4096, 8192)  # размеры дампа EEPROM (обычно 2 КБ)
 
 
+def _sum8(block: bytes) -> int:
+    """8-битная аддитивная контрольная сумма (как EC хранит в байтах-маркерах)."""
+    return sum(block) & 0xFF
+
+
 def _looks_like_hash(block: bytes) -> bool:
     """Похоже ли на реальный хэш: не константа, с энтропией."""
     if len(block) < HASH_LEN:
@@ -92,9 +104,15 @@ def find_records(data: bytes):
         first = data[h:h + HASH_LEN]
         second = data[h + HASH_LEN:h + 2 * HASH_LEN]
         if first == second and _looks_like_hash(first):
+            # cs_ok: маркер — это контрольная сумма хэша (строгий признак
+            # настоящей записи). marker[0]==sum(1-й копии), marker[1]==sum(2-й).
+            # В этом проходе data[i]==data[i+1]==b и first==second, поэтому
+            # проверка сводится к b==sum(first), но пишем в общем виде.
+            cs_ok = (data[i] == _sum8(first)
+                     and data[i + 1] == _sum8(second))
             full.append({
                 "kind": "full", "marker_off": i, "hash_off": h,
-                "hash_len": 2 * HASH_LEN, "marker": b,
+                "hash_len": 2 * HASH_LEN, "marker": b, "cs_ok": cs_ok,
             })
             full_prefixes.add(bytes(first[:16]))
             i = h + 2 * HASH_LEN      # перескочить обе копии
@@ -334,14 +352,28 @@ def process_file(path: str) -> str:
     # возможно зависит от версии прошивки EC/BIOS (не подтверждено).
     preview = find_records(bytes(data))
     distinct = set()
+    cs_ok_count = 0
     for r in preview:
         if r["kind"] == "full":
             distinct.add(bytes(data[r["hash_off"]:r["hash_off"] + 16]))
-    if len(distinct) > MAX_DISTINCT_HASHES or len(preview) > MAX_TOTAL_RECORDS:
+            if r.get("cs_ok"):
+                cs_ok_count += 1
+    # Отвергаем, если:
+    #  - слишком много РАЗНЫХ хэшей (пароль один = один хэш) или копий; ЛИБО
+    #  - НЕТ ни одной записи с верной контрольной суммой маркера И при этом
+    #    хэшей больше одного. Настоящий чистый EC-дамп всегда даёт cs_ok-записи;
+    #    журнальный даёт cs_ok=0, но там хэш ОДИН (distinct==1) — его не трогаем.
+    no_checksum_multi = (cs_ok_count == 0 and len(distinct) >= 2)
+    if (len(distinct) > MAX_DISTINCT_HASHES or len(preview) > MAX_TOTAL_RECORDS
+            or no_checksum_multi):
         lines = []
         lines.append("ОТКАЗ (похоже на ложные срабатывания): %s" % os.path.basename(path))
-        lines.append("  найдено совпадений сигнатуры: %d, из них разных хэшей: %d"
-                     % (len(preview), len(distinct)))
+        lines.append("  найдено совпадений сигнатуры: %d, разных хэшей: %d, "
+                     "с верной чек-суммой маркера: %d"
+                     % (len(preview), len(distinct), cs_ok_count))
+        if no_checksum_multi:
+            lines.append("  — ни одна запись не прошла проверку чек-суммы маркера")
+            lines.append("    (marker == сумма хэша) при нескольких разных хэшах.")
         lines.append("  — неправдоподобно для EC-дампа (пароль один = один хэш).")
         lines.append("  Вероятно, это НЕ EC-дамп, а полный BIOS/SPI или иные данные.")
         lines.append("  Файл НЕ создан. Вырежьте EC-регион и подайте только его.")
@@ -390,6 +422,13 @@ def process_file(path: str) -> str:
         lines.append("    %-8s маркер 0x%06X = %02X %02X, хэш 0x%06X (%d б)"
                      % (r["kind"], r["marker_off"], r["marker"], r["marker"],
                         r["hash_off"], r["hash_len"]))
+    cs_full = sum(1 for r in records if r["kind"] == "full")
+    cs_ok_n = sum(1 for r in records if r.get("cs_ok"))
+    if cs_full:
+        tail = (" (чистый дамп)" if cs_ok_n == cs_full
+                else " (журнальный формат — маркеры не чек-суммы, это норма)")
+        lines.append("  чек-сумма маркера = сумме хэша: %d/%d полных записей%s"
+                     % (cs_ok_n, cs_full, tail))
     lines.append("  обнулено байт: %d" % changed)
     record_span = sum(2 + r["hash_len"] for r in records)
     if changed > record_span:

@@ -35,8 +35,15 @@ Logic in `find_records()` (`lenovo_ec_unlock.py`):
 On a clean (compacted) dump stage 2 finds nothing and the output is identical to the
 original one-pass behavior. Empty (`00`) and erased (`FF`) areas are left alone.
 
-The marker is a **type/version code**, not a constant (`89 89`, `02 02`, `74 74`, `B4 B4`,
-`43 43`, `77 77`/`77 00`; `8B 8B` on ITE). The detector does not depend on its value.
+The two marker bytes are **two 8-bit checksums of the hash**, not a type code:
+`marker[0] = sum(first 32-byte copy) & 0xFF`, `marker[1] = sum(second copy)`. On a clean dump
+the two hash copies are identical, so the sums are equal and the marker reads as "2 identical
+bytes" (`89 89`, `02 02`, `43 43`; `8B 8B` on ITE). When the copies diverge (journaled dumps)
+the two bytes differ (`77 00`). `find_records()` tags each full record with `cs_ok`
+(`marker == checksum`), and `process_file()` uses it to reject false positives — on a clean
+256 KB dump that is ~1000 "XX XX" candidate positions narrowed to the 2 real records.
+*(Verified on L14 G1/G2 + ITE hardware pairs; correction from **Maxpower3** on badcaps,
+thread topic 3237235.)*
 
 ## 2. Critical: zero ALL copies consistently
 
@@ -90,7 +97,10 @@ when Nuvoton finds nothing — 256/384 KB flash dumps never enter the MEC branch
 wiping firmware).
 
 The guard counts **distinct** hashes, not copies: one password = one hash (in many copies),
-while a full BIOS/SPI yields many **different** spurious hashes across the file.
+while a full BIOS/SPI yields many **different** spurious hashes across the file. It also checks
+the **marker checksum** (`cs_ok`: `marker == sum(hash)`): if no record passes it and there are
+≥2 distinct hashes, the file is rejected. Real clean records always pass; a journaled dump has
+one hash with a type-byte marker, so it still passes (distinct == 1).
 
 ## 4. How to extend it for a new model
 
@@ -107,7 +117,8 @@ You need a dump pair of one machine: `locked` (password set) and `unlocked` (rem
    - different `HASH_LEN` (e.g. 20/48/64)?
    - single hash instead of duplicated? → add a "single" record variant with an extra
      constraint (e.g. a fixed intra-page offset `& 0xFFF`, like `0x422`/`0x430`) to avoid junk.
-   - marker not "2 identical bytes"? → generalize the marker check.
+   - marker doesn't match `sum(hash)`? the marker is a checksum of the hash — generalize the
+     check (different checksum width/endianness, or a type-byte+status in a journaled store).
 
 ### Regression after any change (mandatory)
 

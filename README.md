@@ -101,11 +101,15 @@ and structure in issues/PRs.
 ## Password record format (Nuvoton)
 
 ```
-[marker: 2 identical bytes]  ...(+0x0E)...  [hash 32 bytes][same hash 32 bytes]
+[marker: 2-byte checksum of the hash]  ...(+0x0E)...  [hash 32 bytes][same hash 32 bytes]
 ```
 
-- Marker ≠ `00`/`FF` → "password set". The marker value is a type/version code
-  (`89 89`, `02 02`, `74 74`, `B4 B4`, `43 43`, `8B 8B` on ITE), not a constant.
+- Marker ≠ `00`/`FF` → "password set". The two marker bytes are **two 8-bit checksums of
+  the hash**: `marker[0] = sum(first 32-byte copy) & 0xFF`, `marker[1] = sum(second copy)`.
+  They look like "2 identical bytes" only because the two hash copies are identical, so the
+  sums match (`89 89`, `02 02`, `43 43`; `8B 8B` on ITE). When the copies diverge (journaled
+  dumps) the two bytes differ, e.g. `77 00`. *(Verified on L14 G1/G2 + ITE hardware pairs —
+  thanks to Maxpower3 on badcaps for the correction; see Credits.)*
 - The hash is stored twice in a row, usually in several copies (2 full + some partial).
 - Empty (`00`) and erased (`FF`) areas are left untouched.
 - **All copies must be zeroed together** (the EC cross-checks them) — the count varies
@@ -123,6 +127,10 @@ and structure in issues/PRs.
   EC region first.
 - The tool refuses a file with too many **distinct** hashes (`MAX_DISTINCT_HASHES`, default 4)
   or an absurd total (`MAX_TOTAL_RECORDS`, 64). It counts distinct passwords, not copies of one.
+- It also verifies the **marker checksum** (`marker == sum(hash)`): a real clean record always
+  passes it. If no record passes and there are several distinct hashes, the file is rejected —
+  this removes nearly all false hits on a full-BIOS image. (Journaled dumps carry one hash with
+  a type-byte marker rather than a checksum, so they are still accepted.)
 - A "Security CRC Bad" message on first boot clears after a BIOS "Load Defaults".
 
 ## Reference dumps / tests
@@ -134,9 +142,13 @@ blocks `*.bin` from being committed by accident.
 
 ## Credits / sources
 
-The EC password-removal method is community knowledge. Materials used (without naming
-individuals, out of respect for personal data):
+The EC password-removal method is community knowledge. Materials and people who helped:
 
+- **Maxpower3** (badcaps.net) — corrected the record format: the 2-byte "marker" is a
+  checksum of the hash (one 8-bit sum per 32-byte copy), not an arbitrary tag. This fixed
+  the detector's false-positive handling. Also the author of the widely-used LPC-short
+  bypass method in the same thread. Thread: "Lenovo Thinkpad EC Pwd Bypass" (badcaps.net,
+  forum topic 3237235).
 - **badcaps.net** forum — the "Lenovo Thinkpad EC Pwd Bypass" thread (per-chip offsets),
   the T490/T490s MEC1663 password threads ("Supervisor password on Lenovo T490 and T490s",
   t=76560; "mec 16xx dump with info block", t=82890), and a public HOWTO remover script for NPCE388.
@@ -253,11 +265,15 @@ Lenovo ThinkPad. Скрипт находит в дампе запись паро
 ## Формат записи пароля (Nuvoton)
 
 ```
-[маркер: 2 одинаковых байта]  ...(+0x0E)...  [хэш 32 байта][тот же хэш 32 байта]
+[маркер: 2-байтная контрольная сумма хэша]  ...(+0x0E)...  [хэш 32 байта][тот же хэш 32 байта]
 ```
 
-- Маркер ≠ `00`/`FF` → «пароль установлен». Значение маркера — код типа/версии
-  (`89 89`, `02 02`, `74 74`, `B4 B4`, `43 43`, на ITE `8B 8B`), не константа.
+- Маркер ≠ `00`/`FF` → «пароль установлен». Два байта маркера — это **две 8-битные
+  контрольные суммы хэша**: `marker[0] = sum(первой копии 32 б) & 0xFF`, `marker[1] =
+  sum(второй копии)`. «2 одинаковых байта» получаются только потому, что обе копии хэша
+  идентичны, и суммы совпадают (`89 89`, `02 02`, `43 43`, на ITE `8B 8B`). Когда копии
+  расходятся (журнальные дампы), байты разные — например `77 00`. *(Подтверждено на
+  железо-парах L14 G1/G2 + ITE; спасибо Maxpower3 с badcaps за поправку — см. Credits.)*
 - Хэш записан дважды подряд, обычно в нескольких копиях (2 полные + частичные).
 - Пустые (`00`) и стёртые (`FF`) области не трогаются.
 - **Обнулять все копии вместе** (EC их сверяет) — число копий непостоянно (встречались
@@ -275,6 +291,10 @@ Lenovo ThinkPad. Скрипт находит в дампе запись паро
 - Скрипт отвергает файл с большим числом **разных** хэшей (`MAX_DISTINCT_HASHES`, по
   умолчанию 4) или абсурдным общим числом (`MAX_TOTAL_RECORDS`, 64). Считаются разные
   пароли, а не копии одного.
+- Дополнительно проверяется **контрольная сумма маркера** (`marker == sum(хэша)`): настоящая
+  чистая запись её всегда проходит. Если ни одна запись не прошла, а разных хэшей несколько —
+  файл отвергается; это убирает почти все ложные совпадения на полном BIOS. (У журнальных
+  дампов один хэш и маркер-тип-байт вместо чек-суммы, поэтому они принимаются.)
 - «Security CRC Bad» на первом старте уходит после сброса BIOS к дефолтам (Load Defaults).
 
 ## Эталонные дампы / тесты
@@ -286,9 +306,13 @@ Lenovo ThinkPad. Скрипт находит в дампе запись паро
 
 ## Credits / Источники
 
-Метод снятия пароля EC — наработка сообщества ремонтников. Использованные материалы
-(без указания личных ников, из уважения к персональным данным):
+Метод снятия пароля EC — наработка сообщества ремонтников. Материалы и люди, которые помогли:
 
+- **Maxpower3** (badcaps.net) — поправил формат записи: 2 байта «маркера» — это контрольная
+  сумма хэша (по одной 8-битной сумме на каждую 32-байтную копию), а не произвольный тег.
+  Это исправило обработку ложных срабатываний в детекторе. Также автор популярного метода
+  обхода через LPC-short в той же теме. Тема: «Lenovo Thinkpad EC Pwd Bypass» (badcaps.net,
+  topic 3237235).
 - Форум **badcaps.net** — тема «Lenovo Thinkpad EC Pwd Bypass» (смещения по чипам), темы
   по MEC1663 на T490/T490s («Supervisor password on Lenovo T490 and T490s», t=76560;
   «mec 16xx dump with info block», t=82890) и публичный HOWTO-скрипт по NPCE388.
