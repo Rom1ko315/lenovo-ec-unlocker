@@ -1,7 +1,9 @@
 <!-- Language: English first, Русский ниже -->
+<a id="en"></a>
+
 # Lenovo EC Patcher
 
-**🇬🇧 English** · [🇷🇺 Русский](#-русский)
+**🇬🇧 English** · [🇷🇺 Русский](#ru)
 
 Remove the **supervisor password (SVP)** from an embedded-controller (EC) dump of
 Lenovo ThinkPad laptops. The tool finds the password record in the dump and erases it,
@@ -164,9 +166,11 @@ Licensed under the [MIT License](LICENSE).
 ---
 ---
 
+<a id="ru"></a>
+
 # 🇷🇺 Русский
 
-[🇬🇧 English](#lenovo-ec-patcher) · **🇷🇺 Русский**
+[🇬🇧 English](#en) · **🇷🇺 Русский**
 
 Снятие **пароля супервизора (SVP)** из дампа embedded-контроллера (EC) ноутбуков
 Lenovo ThinkPad. Скрипт находит в дампе запись пароля и стирает её, приводя дамп к
